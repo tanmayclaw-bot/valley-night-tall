@@ -26,16 +26,18 @@
     background-position: center bottom;
     background-size: 100% auto;
   }
-  /* Phones held upright: match the reference. The scene is zoomed to 130% so the
-     cabin sits on the right edge, the band fills the bottom 45% of the screen,
-     and the empty upper sky fades out so the band reads as starting just above
-     the mountain line. The fade is the same colour as the sky, so no edge shows. */
+  /* Phones held upright: same treatment as the original page, scaled for the
+     taller artwork. The scene is zoomed to 130% of the width so the cabin sits
+     on the right edge, and it is drawn at the height the original page used for
+     its ground (the artwork is 47% taller, so the same ground size needs 66vh
+     instead of 45vh). The top of the image fades into the sky colour, so the
+     band reads as starting above the mountain line with no edge showing. */
   @media (max-aspect-ratio: 1/1) {
     .art, .scene {
-      background-size: 130% 45vh;
+      background-size: 130% 66vh;
       background-position: 92% bottom;
-      -webkit-mask-image: linear-gradient(to top, #000 0, #000 31%, transparent 46%);
-      mask-image: linear-gradient(to top, #000 0, #000 31%, transparent 46%);
+      -webkit-mask-image: linear-gradient(to top, #000 0, #000 54%, transparent 66%);
+      mask-image: linear-gradient(to top, #000 0, #000 54%, transparent 66%);
     }
   }
   /* The live layer: stars, fireflies, lake glints, chimney smoke, birds, ripples
