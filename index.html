@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020934">
+<title>Valley night - tall</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    background-color: #020934; /* the artwork's own sky colour, so any edge blends */
+  }
+  /* The artwork layer fills the viewport. It is never cropped left or right: it
+     spans the full width at its native aspect and sits on the bottom edge, so the
+     horizon stays put and the cabin stays in frame. Whatever space is left above
+     is the image's own flat night sky. */
+  .art {
+    position: fixed;
+    inset: 0;
+    background-color: #020934;
+    background-image: url("valley-night-tall.webp");
+    background-repeat: no-repeat;
+    background-position: center bottom;
+    background-size: 100% auto;
+  }
+  /* Phones held upright: match the reference. The scene is zoomed to 130% so the
+     cabin sits on the right edge, the band fills the bottom 45% of the screen,
+     and the empty upper sky fades out so the band reads as starting just above
+     the mountain line. The fade is the same colour as the sky, so no edge shows. */
+  @media (max-aspect-ratio: 1/1) {
+    .art, .scene {
+      background-size: 130% 45vh;
+      background-position: 92% bottom;
+      -webkit-mask-image: linear-gradient(to top, #000 0, #000 31%, transparent 46%);
+      mask-image: linear-gradient(to top, #000 0, #000 31%, transparent 46%);
+    }
+  }
+  /* The live layer: stars, fireflies, lake glints, chimney smoke, birds, ripples
+     and sparkles, drawn on the artwork's own pixel grid. */
+  .scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div class="art" role="img" aria-label="Pixel-art night landscape with a tall open sky: snow-capped mountains, a lake, a cabin with lit windows and fireflies"></div>
+  <canvas class="scene" aria-hidden="true"></canvas>
+<script>
+(function () {
+  'use strict';
+
+  var REF = { w: 1774, h: 1307 };                // the artwork's own coordinate space (tall recomposition)
+  var art = document.querySelector('.art');
+  var canvas = document.querySelector('.scene');
+  if (!art || !canvas) return;
+  var ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var rnd = Math.random;
+
+  var COL = {
+    star: '#efeaff', glint: '#cfcaff', smoke: '#a9a5e8', bird: '#c9c5ff',
+    fly: '#f4ff9c', flyGlow: '244,255,150', win: '255,186,92', ripple: '#b9b4ff'
+  };
+
+  // Everything below is placed in artwork coordinates, the same regions the
+  // source scene uses: sky for stars, cabin for the window glow, lake for the
+  // ripples, the two grassy banks for the fireflies. The ground sits 420 px
+  // lower here than on the original page, so the ground-anchored regions all
+  // carry that offset; the sky regions reach higher to cover the taller sky.
+  // The tall canvas keeps the clouds at the top and the ground at the bottom,
+  // with an open band of sky between them. Every zone below is measured against
+  // that geometry, so nothing lands on a mountain, a cloud or the empty band.
+  var STAR_ZONES = [
+    { x: 350,  y: 20,  w: 950, h: 420, n: 30 },   // open sky under the top clouds
+    { x: 120,  y: 285, w: 200, h: 165, n: 4 },    // left, below the corner cloud
+    { x: 1400, y: 345, w: 240, h: 155, n: 5 }     // right, below the corner cloud
+  ];
+  var STAR_HOLE = { x: 430, y: 470, w: 900, h: 400 };   // the empty band stays clear
+  var WINDOWS = [{ x: 1539, y: 1044 }, { x: 1522, y: 1084 }, { x: 1609, y: 1085 }, { x: 1641, y: 1085 }];
+  var HOUSE = { x: 1460, y: 995, w: 220, h: 125 };
+  var LAKE = { x: 340, y: 1188, w: 890, h: 115 };
+  var FLY_ZONES = [{ x: 10, y: 1122, w: 330, h: 180, n: 7 }, { x: 1245, y: 1128, w: 520, h: 175, n: 9 }];
+  var SPRITE = [
+    [[0, 0], [4, 0], [1, 1], [3, 1], [2, 2]],
+    [[0, 1], [1, 1], [3, 1], [4, 1], [2, 2]]
+  ];
+
+  function inRect(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
+  function pct(v, span) {
+    if (v === undefined || v === null || v === 'auto') return null;
+    return v.indexOf('%') >= 0 ? parseFloat(v) / 100 * span : parseFloat(v);
+  }
+
+  var stars = [], glints = [], flies = [], smoke = [], birds = [], ripples = [], bursts = [], shots = [];
+  STAR_ZONES.forEach(function (z) {
+    for (var i = 0; i < z.n; i++) {
+      var p = { x: z.x + rnd() * z.w, y: z.y + rnd() * z.h };
+      stars.push({
+        x: p.x, y: p.y,
+        plus: rnd() < 0.3 && !inRect(p, STAR_HOLE),
+        speed: 0.6 + 1.6 * rnd(),
+        phase: rnd() * Math.PI * 2
+      });
+    }
+  });
+  for (var i = 0; i < 22; i++) {
+    glints.push({
+      x: 760 + (rnd() + rnd() + rnd()) / 3 * 300,
+      y: 1198 + 95 * rnd(),
+      len: 1 + Math.floor(3 * rnd()),
+      speed: 1 + 2.2 * rnd(),
+      phase: rnd() * Math.PI * 2
+    });
+  }
+  FLY_ZONES.forEach(function (z) {
+    for (var i = 0; i < z.n; i++) {
+      var home = { x: z.x + rnd() * z.w, y: z.y + rnd() * z.h * 0.8 };
+      flies.push({ home: home, at: { x: home.x, y: home.y }, phase: 100 * rnd(), speed: 0.3 + 0.5 * rnd(), pull: 0 });
+    }
+  });
+
+  var W = 0, H = 0;
+  var rect = { x: 0, y: 0, w: 1, h: 1 };
+  var sx = 1, sy = 1, NX = 2, NY = 2;
+  var aim = { x: 0, y: 0 }, tilt = { x: 0, y: 0 }, at = null, houseGlow = 0;
+  var t = 0, last = 0, raf = 0;
+  var nextSmoke = 0, nextShot = 4, nextBird = 3, lastRipple = -1;
+
+  function imageRect(el, w, h) {
+    var cs = getComputedStyle(el);
+    var size = cs.backgroundSize.split(',')[0].trim();
+    var iw, ih;
+    if (size === 'cover' || size === 'contain') {
+      var s = (size === 'cover' ? Math.max : Math.min)(w / REF.w, h / REF.h);
+      iw = REF.w * s; ih = REF.h * s;
+    } else {
+      var parts = size.split(/\s+/);
+      var a = pct(parts[0], w), b = pct(parts[1], h);
+      iw = a !== null ? a : (b !== null ? REF.w * b / REF.h : REF.w);
+      ih = b !== null ? b : (a !== null ? REF.h * a / REF.w : REF.h);
+    }
+    var pos = cs.backgroundPosition.split(',')[0].trim().split(/\s+/);
+    var px = pos[0] || '50%', py = pos[1] || '50%';
+    var f = function (v, span) { return v.indexOf('%') >= 0 ? parseFloat(v) / 100 * span : parseFloat(v); };
+    return { x: f(px, w - iw), y: f(py, h - ih), w: iw, h: ih };
+  }
+
+  function layout() {
+    var box = art.getBoundingClientRect();
+    W = box.width; H = box.height;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    rect = imageRect(art, W, H);
+    sx = rect.w / REF.w;
+    sy = rect.h / REF.h;
+    NX = Math.max(2, Math.round(6 * sx));
+    NY = Math.max(2, Math.round(6 * sy));
+  }
+
+  function G(p) { return { x: rect.x + p.x * sx, y: rect.y + p.y * sy }; }
+  function q(p) { return { x: (p.x - rect.x) / sx, y: (p.y - rect.y) / sy }; }
+  function K(p) {
+    return {
+      x: Math.round(rect.x + Math.round((p.x - rect.x) / NX) * NX),
+      y: Math.round(rect.y + Math.round((p.y - rect.y) / NY) * NY)
+    };
+  }
+  function dot(p, n) {
+    n = n || 1;
+    var s = K(p);
+    ctx.fillRect(s.x - Math.floor(n / 2) * NX, s.y - Math.floor(n / 2) * NY, NX * n, NY * n);
+  }
+  function glow(p, r, rgb, a) {
+    var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')');
+    g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - r, p.y - r, 2 * r, 2 * r);
+  }
+
+  function spawnShot(from) {
+    var dir = from ? (from.x > W / 2 ? -1 : 1) : (rnd() < 0.5 ? -1 : 1);
+    var start = from || G({ x: 420 + 900 * rnd(), y: 30 + 350 * rnd() });
+    shots.push({ born: t, from: start, dir: { x: dir * 0.86, y: 0.5 } });
+  }
+
+  function draw(dt) {
+    ctx.clearRect(0, 0, W, H);
+    tilt.x += (aim.x - tilt.x) * Math.min(1, 3 * dt);
+    tilt.y += (aim.y - tilt.y) * Math.min(1, 3 * dt);
+    function off(k) { return { x: tilt.x * k, y: tilt.y * k }; }
+
+    // stars, with the occasional cross glint
+    var o4 = off(-4);
+    ctx.fillStyle = COL.star;
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var l = 0.5 + 0.5 * Math.sin(t * s.speed + s.phase);
+      ctx.globalAlpha = 0.25 + 0.75 * l * l;
+      var p = G(s); p.x += o4.x; p.y += o4.y;
+      dot(p);
+      if (s.plus && l > 0.55) {
+        dot({ x: p.x - NX, y: p.y }); dot({ x: p.x + NX, y: p.y });
+        dot({ x: p.x, y: p.y - NY }); dot({ x: p.x, y: p.y + NY });
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // shooting stars
+    for (var i = shots.length - 1; i >= 0; i--) {
+      var sh = shots[i], k = (t - sh.born) / 0.9;
+      if (k >= 1) { shots.splice(i, 1); continue; }
+      var reach = 34 * k * NX;
+      ctx.fillStyle = COL.star;
+      for (var e = 0; e < 9; e++) {
+        var d = reach - e * NX;
+        if (d < 0) break;
+        ctx.globalAlpha = (1 - e / 9) * (k > 0.7 ? (1 - k) / 0.3 : 1);
+        dot({ x: sh.from.x + sh.dir.x * d, y: sh.from.y + sh.dir.y * d });
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // birds crossing the sky
+    for (var i = birds.length - 1; i >= 0; i--) {
+      var b = birds[i], bp = (t - b.born) / b.life;
+      if (bp >= 1) { birds.splice(i, 1); continue; }
+      var o6 = off(-6);
+      ctx.fillStyle = COL.bird;
+      ctx.globalAlpha = 0.8;
+      var span = W + 24 * NX;
+      for (var w = 0; w < 3; w++) {
+        var bx = (b.left ? W + 12 * NX - bp * span : -12 * NX + bp * span) + (b.left ? 1 : -1) * w * 7 * NX + o6.x;
+        var by = G({ x: 0, y: b.y }).y + [0, -4, 3][w] * NY + Math.sin(2 * t + w) * NY + o6.y;
+        var spr = SPRITE[Math.floor(4 * t + 0.5 * w) % 2];
+        for (var c = 0; c < spr.length; c++) {
+          dot({ x: bx + spr[c][0] * NX, y: by + spr[c][1] * NY });
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // chimney smoke
+    for (var i = smoke.length - 1; i >= 0; i--) {
+      var sm = smoke[i], age = t - sm.born;
+      if (age >= 4.2) { smoke.splice(i, 1); continue; }
+      var sp = G({ x: 1610 + 9 * age + 5 * Math.sin(1.6 * age + sm.wobble), y: 986 - 21 * age });
+      ctx.fillStyle = COL.smoke;
+      ctx.globalAlpha = 0.5 * (1 - age / 4.2) * Math.min(1, 3 * age);
+      dot(sp, 1 + Math.min(2, Math.floor(age / 1.3)));
+    }
+    ctx.globalAlpha = 1;
+
+    // the cabin windows warm up while a finger or cursor rests on the cabin
+    houseGlow += ((at && inRect(q(at), HOUSE) ? 1 : 0) - houseGlow) * Math.min(1, 4 * dt);
+    ctx.globalCompositeOperation = 'lighter';
+    var flicker = 0.5 + 0.25 * Math.sin(7.1 * t) + 0.25 * Math.sin(12.7 * t + 1);
+    for (var i = 0; i < WINDOWS.length; i++) {
+      glow(G(WINDOWS[i]), (20 + 18 * houseGlow) * sx, COL.win, 0.16 + 0.06 * flicker + 0.3 * houseGlow);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    // lake glints
+    ctx.fillStyle = COL.glint;
+    for (var i = 0; i < glints.length; i++) {
+      var gl = glints[i];
+      var gl2 = Math.max(0, Math.sin(t * gl.speed + gl.phase));
+      if (gl2 < 0.05) continue;
+      ctx.globalAlpha = gl2 * gl2 * gl2 * 0.8;
+      var gp = G(gl);
+      for (var e = 0; e < gl.len; e++) dot({ x: gp.x + e * NX, y: gp.y });
+    }
+    ctx.globalAlpha = 1;
+
+    // ripples where a finger or cursor touches the water
+    ctx.fillStyle = COL.ripple;
+    for (var i = ripples.length - 1; i >= 0; i--) {
+      var rp = ripples[i];
+      var life = rp.big ? 1.8 : 1.2, rk = (t - rp.born) / life;
+      if (rk >= 1) { ripples.splice(i, 1); continue; }
+      var rx = (1.5 + rk * (rp.big ? 11 : 6)) * NX;
+      var ry = rx / 3 * (NY / NX);
+      ctx.globalAlpha = (rp.big ? 0.8 : 0.55) * (1 - rk);
+      var count = Math.max(10, 3 * Math.round(rx / NX));
+      var seen = {};
+      for (var e = 0; e < count; e++) {
+        var ang = e / count * Math.PI * 2;
+        var cell = K({ x: rp.at.x + Math.cos(ang) * rx, y: rp.at.y + Math.sin(ang) * ry });
+        var key = cell.x + ':' + cell.y;
+        if (seen[key]) continue;
+        seen[key] = 1;
+        ctx.fillRect(cell.x, cell.y, NX, NY);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // fireflies drift on the banks, and fly to a finger or cursor that comes near
+    var o8 = off(-8);
+    var cur = at ? q(at) : null;
+    for (var i = 0; i < flies.length; i++) {
+      var f = flies[i];
+      var home = {
+        x: f.home.x + 26 * Math.sin(t * f.speed + f.phase) + 9 * Math.sin(t * f.speed * 2.3 + f.phase),
+        y: f.home.y + 16 * Math.cos(t * f.speed * 0.8 + f.phase)
+      };
+      var near = cur && Math.hypot(cur.x - f.home.x, cur.y - f.home.y) < 300;
+      f.pull += ((near ? 1 : 0) - f.pull) * Math.min(1, 2 * dt);
+      var target = cur ? {
+        x: cur.x + Math.cos(1.7 * t + f.phase) * (18 + (f.phase % 1) * 30),
+        y: cur.y + Math.sin(1.3 * t + f.phase) * (12 + (f.phase % 1) * 20)
+      } : home;
+      var want = { x: home.x + (target.x - home.x) * f.pull, y: home.y + (target.y - home.y) * f.pull };
+      var ease = Math.min(1, dt * (1.2 + 1.5 * f.pull));
+      f.at.x += (want.x - f.at.x) * ease;
+      f.at.y += (want.y - f.at.y) * ease;
+      var fp = G(f.at); fp.x += o8.x; fp.y += o8.y;
+      var fd = 0.5 + 0.5 * Math.sin(t * (1.5 + 2 * f.speed) + f.phase);
+      ctx.globalCompositeOperation = 'lighter';
+      glow(fp, 3.5 * NX, COL.flyGlow, 0.18 + 0.3 * fd);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.35 + 0.65 * fd;
+      ctx.fillStyle = COL.fly;
+      dot(fp);
+    }
+    ctx.globalAlpha = 1;
+
+    // sparkle on a tap or click
+    for (var i = bursts.length - 1; i >= 0; i--) {
+      var bu = bursts[i], bk = (t - bu.born) / 0.6;
+      if (bk >= 1) { bursts.splice(i, 1); continue; }
+      ctx.fillStyle = COL.star;
+      ctx.globalAlpha = 1 - bk;
+      var rr = 1 + 5 * bk;
+      dot(bu.at);
+      var arms = [[-1, 0], [1, 0], [0, -1], [0, 1], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]];
+      for (var e = 0; e < arms.length; e++) {
+        dot({ x: bu.at.x + arms[e][0] * rr * NX, y: bu.at.y + arms[e][1] * rr * NY });
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(now) {
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    t += dt;
+    if (t >= nextSmoke) { smoke.push({ born: t, wobble: 6 * rnd() }); nextSmoke = t + 0.55; }
+    if (t >= nextShot) { spawnShot(null); nextShot = t + 7 + 9 * rnd(); }
+    if (t >= nextBird) {
+      birds.push({ born: t, y: 120 + 300 * rnd(), left: rnd() < 0.5, life: 13 + 5 * rnd() });
+      nextBird = t + 18 + 14 * rnd();
+    }
+    draw(dt);
+    raf = document.hidden ? 0 : requestAnimationFrame(frame);
+  }
+  function start() {
+    if (reduced.matches) { draw(0); return; }
+    if (raf || document.hidden) return;
+    last = 0;
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  }
+
+  function pointOf(e) {
+    var box = art.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  }
+  function onMove(e) {
+    if (reduced.matches) return;
+    var p = pointOf(e);
+    at = p;
+    aim = { x: (p.x / W - 0.5) * 2, y: (p.y / H - 0.5) * 2 };
+    var ip = q(p);
+    if (inRect(ip, LAKE) && t - lastRipple > 0.14) {
+      lastRipple = t;
+      ripples.push({ born: t, at: K(p), big: false });
+    }
+  }
+  function onLeave() { at = null; aim = { x: 0, y: 0 }; }
+  function onDown(e) {
+    if (reduced.matches) return;
+    var p = pointOf(e);
+    at = p;
+    aim = { x: (p.x / W - 0.5) * 2, y: (p.y / H - 0.5) * 2 };
+    var ip = q(p);
+    if (inRect(ip, LAKE)) {
+      ripples.push({ born: t, at: K(p), big: true });
+    } else {
+      bursts.push({ born: t, at: K(p) });
+      if (ip.y < 640) spawnShot(p);
+    }
+  }
+  function onUp(e) {
+    if (e && e.pointerType === 'touch') at = null;
+  }
+
+  function init() {
+    layout();
+    if (!reduced.matches) start(); else draw(0);
+  }
+
+  window.addEventListener('resize', function () { layout(); if (reduced.matches) draw(0); });
+  window.addEventListener('orientationchange', function () { layout(); if (reduced.matches) draw(0); });
+  window.addEventListener('pointermove', onMove, { passive: true });
+  window.addEventListener('pointerdown', onDown, { passive: true });
+  window.addEventListener('pointerup', onUp, { passive: true });
+  window.addEventListener('pointercancel', onUp, { passive: true });
+  window.addEventListener('pointerleave', onLeave, { passive: true });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stop(); else start();
+  });
+  if (reduced.addEventListener) {
+    reduced.addEventListener('change', function () { stop(); init(); });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
