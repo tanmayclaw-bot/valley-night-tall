@@ -82,8 +82,8 @@
   // with an open band of sky between them. Every zone below is measured against
   // that geometry, so nothing lands on a mountain, a cloud or the empty band.
   var STAR_ZONES = [
-    { x: 350,  y: 20,  w: 950, h: 420, n: 30 },   // open sky under the top clouds
-    { x: 120,  y: 285, w: 200, h: 165, n: 4 },    // left, below the corner cloud
+    { x: 350,  y: 180, w: 950, h: 290, n: 30 },   // open sky under the top clouds
+    { x: 400,  y: 285, w: 200, h: 165, n: 4 },    // left of centre, below the clouds
     { x: 1400, y: 345, w: 240, h: 155, n: 5 }     // right, below the corner cloud
   ];
   var STAR_HOLE = { x: 430, y: 470, w: 900, h: 400 };   // the empty band stays clear
@@ -193,7 +193,7 @@
 
   function spawnShot(from) {
     var dir = from ? (from.x > W / 2 ? -1 : 1) : (rnd() < 0.5 ? -1 : 1);
-    var start = from || G({ x: 420 + 900 * rnd(), y: 30 + 350 * rnd() });
+    var start = from || G({ x: 420 + 900 * rnd(), y: 210 + 220 * rnd() });
     shots.push({ born: t, from: start, dir: { x: dir * 0.86, y: 0.5 } });
   }
 
@@ -360,7 +360,7 @@
     if (t >= nextSmoke) { smoke.push({ born: t, wobble: 6 * rnd() }); nextSmoke = t + 0.55; }
     if (t >= nextShot) { spawnShot(null); nextShot = t + 7 + 9 * rnd(); }
     if (t >= nextBird) {
-      birds.push({ born: t, y: 120 + 300 * rnd(), left: rnd() < 0.5, life: 13 + 5 * rnd() });
+      birds.push({ born: t, y: 300 + 260 * rnd(), left: rnd() < 0.5, life: 13 + 5 * rnd() });
       nextBird = t + 18 + 14 * rnd();
     }
     draw(dt);
